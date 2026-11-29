@@ -13,8 +13,14 @@ locals {
     var.gateway_name == null ? "Check-Point-Gateway-tf" : var.gateway_name
   )
 
+  // Normalize each value to a priority-ordered list of {instance_type, weighted_capacity}.
   az_instance_types = {
-    for key, instance_type in var.az_instance_types : key => instance_type
+    for key, value in var.az_instance_types : key => [
+      for item in flatten([value]) : {
+        instance_type     = try(item.instance_type, item)
+        weighted_capacity = try(item.weighted_capacity, null)
+      }
+    ]
     if var.create_asg_per_az
   }
 

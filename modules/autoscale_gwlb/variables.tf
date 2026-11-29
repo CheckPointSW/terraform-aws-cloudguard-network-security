@@ -78,16 +78,44 @@ variable "gateway_name" {
   default = null
 }
 variable "gateway_instance_type" {
-  type = string
-  description = "Instance type for one ASG across selected AZs; null uses c6in.xlarge. Must be omitted or null when create_asg_per_az is true; set each AZ's type in az_instance_types instead."
+  // One instance type or a list, so the type is checked by the validations below.
+  type        = any
+  description = "Instance type for one ASG across selected AZs; null uses c6in.xlarge. Either one type, or a list of up to 40 instance type strings or {instance_type, weighted_capacity} objects in priority order: the ASG launches the first type with available capacity and falls back down the list. weighted_capacity is all-or-none: when set, each is a whole number from 1 to 999, minimum_group_size and maximum_group_size count capacity units instead of instances, and each scaling step adds or removes the first type's weight. Must be omitted or null when create_asg_per_az is true; set each AZ's type in az_instance_types instead."
   default     = null
+
+  validation {
+    condition = can(tostring(var.gateway_instance_type)) || try(
+      can(var.gateway_instance_type[0]) && length(var.gateway_instance_type) <= 40
+      && alltrue([for item in var.gateway_instance_type : try(tostring(item), tostring(item.instance_type)) != ""])
+      && length(distinct([for item in var.gateway_instance_type : try(tostring(item), tostring(item.instance_type))])) == length(var.gateway_instance_type),
+    false)
+    error_message = "gateway_instance_type must be one instance type, or a list of 1 to 40 distinct, nonempty instance type strings or {instance_type, weighted_capacity} objects."
+  }
+
+  validation {
+    condition     = try(alltrue([for item in var.gateway_instance_type : can(tostring(item)) || length(setsubtract(keys(item), ["instance_type", "weighted_capacity"])) == 0]), true)
+    error_message = "gateway_instance_type objects accept only instance_type and weighted_capacity. Check for a misspelled key, such as weight."
+  }
+
+  validation {
+    condition     = try(alltrue([for item in flatten([var.gateway_instance_type]) : try(tostring(item), tostring(item.instance_type)) == trimspace(try(tostring(item), tostring(item.instance_type)))]), true)
+    error_message = "gateway_instance_type names must not have leading or trailing spaces, such as \"c5.large \"."
+  }
+
+  validation {
+    condition = try(alltrue([for item in var.gateway_instance_type :
+      can(tostring(item)) || try(item.weighted_capacity == null, true)
+      || try(item.weighted_capacity >= 1 && item.weighted_capacity <= 999 && floor(item.weighted_capacity) == item.weighted_capacity, false)
+    ]) && length(distinct([for item in var.gateway_instance_type : try(item.weighted_capacity != null, false)])) <= 1, true)
+    error_message = "Set weighted_capacity on every gateway_instance_type list entry or on none; each must be a whole number from 1 to 999."
+  }
 }
 module "validate_instance_type" {
   source = "../instance_type"
-  count  = var.create_asg_per_az ? 0 : 1
+  count  = var.create_asg_per_az || !can(tostring(var.gateway_instance_type)) ? 0 : 1
 
   chkp_type = "gateway"
-  instance_type = coalesce(var.gateway_instance_type, "c6in.xlarge")
+  instance_type = coalesce(try(tostring(var.gateway_instance_type), null), "c6in.xlarge")
 }
 variable "key_name" {
   type = string
@@ -126,17 +154,17 @@ variable "metadata_imdsv2_required" {
 // --- Auto Scaling Configuration ---
 variable "minimum_group_size" {
   type = number
-  description = "The minimum number of instances in the Auto Scaling group"
+  description = "The minimum number of instances in the Auto Scaling group, or capacity units when weighted_capacity is set"
   default = 2
 }
 variable "maximum_group_size" {
   type = number
-  description = "The maximum number of instances in the Auto Scaling group"
+  description = "The maximum number of instances in the Auto Scaling group, or capacity units when weighted_capacity is set"
   default = 10
 }
 variable "scale_out_cpu_threshold" {
   type        = number
-  description = "Scale out by one Security Gateway when the Auto Scaling group's average CPU utilization (%) stays above this value for 10 minutes. Keep scale_in_cpu_threshold at least 20 points lower to avoid flapping, e.g. 80/60 (default) or 70/45 for sustained large flows"
+  description = "Scale out by one Security Gateway (by the first instance type's weighted_capacity when weights are set) when the Auto Scaling group's average CPU utilization (%) stays above this value for 10 minutes. Keep scale_in_cpu_threshold at least 20 points lower to avoid flapping, e.g. 80/60 (default) or 70/45 for sustained large flows"
   default     = 80
   validation {
     condition     = var.scale_out_cpu_threshold >= 0 && var.scale_out_cpu_threshold <= 100
@@ -145,7 +173,7 @@ variable "scale_out_cpu_threshold" {
 }
 variable "scale_in_cpu_threshold" {
   type        = number
-  description = "Scale in by one Security Gateway when the Auto Scaling group's average CPU utilization (%) stays below this value for 10 minutes. Must be lower than scale_out_cpu_threshold (checked at plan time); keep it at least 20 points lower to avoid flapping, e.g. 80/60 (default) or 70/45 for sustained large flows"
+  description = "Scale in by one Security Gateway (by the first instance type's weighted_capacity when weights are set) when the Auto Scaling group's average CPU utilization (%) stays below this value for 10 minutes. Must be lower than scale_out_cpu_threshold (checked at plan time); keep it at least 20 points lower to avoid flapping, e.g. 80/60 (default) or 70/45 for sustained large flows"
   default     = 60
   validation {
     condition     = var.scale_in_cpu_threshold >= 0 && var.scale_in_cpu_threshold <= 100

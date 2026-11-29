@@ -76,7 +76,7 @@ resource "aws_launch_template" "asg_launch_template" {
   name        = var.resource_name_base != "" ? coalesce(var.gateway_name, var.resource_name_base) : null
   name_prefix = var.resource_name_base != "" ? null : local.asg_name
   image_id = module.amis.ami_id
-  instance_type = var.create_asg_per_az ? null : coalesce(var.gateway_instance_type, "c6in.xlarge")
+  instance_type = var.create_asg_per_az || local.gateway_uses_list ? null : coalesce(try(tostring(var.gateway_instance_type), null), "c6in.xlarge")
   key_name = var.key_name
   network_interfaces {
     associate_public_ip_address = var.allocate_public_IP
@@ -144,9 +144,42 @@ resource "aws_autoscaling_group" "asg" {
   count = local.legacy_asg_count
 
   name_prefix = local.asg_name
-  launch_template {
-    id = aws_launch_template.asg_launch_template.id
-    version = aws_launch_template.asg_launch_template.latest_version
+  dynamic "launch_template" {
+    for_each = local.gateway_uses_list ? [] : [1]
+    content {
+      id = aws_launch_template.asg_launch_template.id
+      version = aws_launch_template.asg_launch_template.latest_version
+    }
+  }
+  dynamic "mixed_instances_policy" {
+    for_each = local.gateway_uses_list ? [1] : []
+    content {
+      launch_template {
+        launch_template_specification {
+          launch_template_id = aws_launch_template.asg_launch_template.id
+          version            = aws_launch_template.asg_launch_template.latest_version
+        }
+        dynamic "override" {
+          for_each = local.gateway_overrides
+          content {
+            instance_type     = override.value.instance_type
+            weighted_capacity = override.value.weighted_capacity == null ? null : tostring(override.value.weighted_capacity)
+          }
+        }
+      }
+    }
+  }
+  // Same replacement rules as the per-AZ groups; one ASG with a single instance type keeps no refresh.
+  dynamic "instance_refresh" {
+    for_each = local.gateway_uses_list && var.enable_instance_refresh ? [1] : []
+    content {
+      strategy = "Rolling"
+      preferences {
+        min_healthy_percentage = 100
+        max_healthy_percentage = 110
+        skip_matching          = true
+      }
+    }
   }
   min_size = var.minimum_group_size
   max_size = var.maximum_group_size
@@ -154,6 +187,13 @@ resource "aws_autoscaling_group" "asg" {
   vpc_zone_identifier = var.subnet_ids
   health_check_grace_period = 3600
   health_check_type = "ELB"
+
+  lifecycle {
+    precondition {
+      condition     = try(local.gateway_overrides[0].weighted_capacity, null) == null || var.maximum_group_size >= local.gateway_primary_weight
+      error_message = "maximum_group_size (${var.maximum_group_size}) must be at least the first instance type's weighted_capacity (${local.gateway_primary_weight}); otherwise one scaling step is larger than the group's size range."
+    }
+  }
 
   dynamic "tag" {
     for_each = merge(local.prm_tags, { Name = format("%s%s", var.prefix != "" ? format("%s-", var.prefix) : "", local.gateway_name) })
@@ -186,19 +226,26 @@ resource "aws_autoscaling_group" "az" {
         version            = aws_launch_template.asg_launch_template.latest_version
       }
       dynamic "override" {
-        for_each = [each.value.instance_type]
+        for_each = local.per_az_overrides[each.key]
         content {
-          instance_type = override.value
+          instance_type     = override.value.instance_type
+          weighted_capacity = override.value.weighted_capacity == null ? null : tostring(override.value.weighted_capacity)
         }
       }
     }
   }
 
-  // Roll template changes; a single-instance group may temporarily reach zero capacity.
-  instance_refresh {
-    strategy = "Rolling"
-    preferences {
-      min_healthy_percentage = var.minimum_group_size == 1 ? 0 : 50
+  // Replace gateways after a launch template or instance type change: launch new gateways and wait for
+  // them to pass health checks before stopping old ones, and keep gateways that already match.
+  dynamic "instance_refresh" {
+    for_each = var.enable_instance_refresh ? [1] : []
+    content {
+      strategy = "Rolling"
+      preferences {
+        min_healthy_percentage = 100
+        max_healthy_percentage = 110
+        skip_matching          = true
+      }
     }
   }
 
@@ -212,6 +259,10 @@ resource "aws_autoscaling_group" "az" {
     precondition {
       condition     = var.minimum_group_size >= 1 && floor(var.minimum_group_size) == var.minimum_group_size
       error_message = "Per-AZ groups require minimum_group_size to be a positive integer."
+    }
+    precondition {
+      condition     = local.per_az_overrides[each.key][0].weighted_capacity == null || var.maximum_group_size >= local.per_az_primary_weight[each.key]
+      error_message = "maximum_group_size (${var.maximum_group_size}) must be at least the first instance type's weighted_capacity (${local.per_az_primary_weight[each.key]}) in ${each.key}; otherwise one scaling step is larger than the group's size range."
     }
     ignore_changes = [desired_capacity]
   }
@@ -293,7 +344,7 @@ resource "aws_autoscaling_policy" "scale_down_policy" {
   name = format("%s_scale_down", aws_autoscaling_group.asg[0].name)
   adjustment_type = "ChangeInCapacity"
   cooldown = 300
-  scaling_adjustment = -1
+  scaling_adjustment = -local.gateway_primary_weight
 }
 resource "aws_cloudwatch_metric_alarm" "cpu_alarm_high" {
   count = local.legacy_asg_count
@@ -319,5 +370,5 @@ resource "aws_autoscaling_policy" "scale_up_policy" {
   name = format("%s_scale_up", aws_autoscaling_group.asg[0].name)
   adjustment_type = "ChangeInCapacity"
   cooldown = var.scale_out_cooldown
-  scaling_adjustment = 1
+  scaling_adjustment = local.gateway_primary_weight
 }
