@@ -84,6 +84,7 @@ module "autoscale_gwlb" {
   existing_security_group_id = var.existing_security_group_id
   custom_tags = var.custom_tags
   create_asg_per_az                     = var.create_asg_per_az
+  enable_instance_refresh = var.enable_instance_refresh
   az_instance_types                        = var.az_instance_types
   instances_tags                         = var.instances_tags
   // Historically pooled callers did not forward volume_size and used 200 GB.

@@ -80,11 +80,12 @@ module "gwlb" {
 
   resource_name_base = var.resource_name_base
   create_asg_per_az                  = var.create_asg_per_az
+  enable_instance_refresh = var.enable_instance_refresh
   instances_tags                     = var.instances_tags
   az_instance_types = {
-    for key, instance_type in local.az_instance_types : key => {
-      subnet_id     = module.launch_vpc.public_subnets_ids_map[key]
-      instance_type = instance_type
+    for key, overrides in local.az_instance_types : key => {
+      subnet_id      = module.launch_vpc.public_subnets_ids_map[key]
+      instance_types = overrides
     }
     if contains(keys(var.public_subnets_map), key)
   }

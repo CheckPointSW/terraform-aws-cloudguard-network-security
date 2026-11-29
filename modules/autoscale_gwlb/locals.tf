@@ -38,6 +38,21 @@ locals {
   per_az_groups    = var.create_asg_per_az ? var.az_instance_types : {}
   legacy_asg_count = var.create_asg_per_az ? 0 : 1
 
+  // Launch template overrides per group, in priority order: instance_types, or the single instance_type.
+  per_az_overrides = {
+    for key, group in local.per_az_groups : key => try(length(group.instance_types), 0) > 0 ? group.instance_types : [{ instance_type = group.instance_type, weighted_capacity = null }]
+  }
+  // Capacity units one top-priority instance provides: its weight, or 1 when unweighted.
+  per_az_primary_weight = { for key, overrides in local.per_az_overrides : key => coalesce(overrides[0].weighted_capacity, 1) }
+
+  // A gateway_instance_type list makes the single ASG use a mixed instances policy with the same override rules.
+  gateway_uses_list = !var.create_asg_per_az && !can(tostring(var.gateway_instance_type))
+  gateway_overrides = local.gateway_uses_list ? [for item in var.gateway_instance_type : {
+    instance_type     = try(tostring(item), tostring(item.instance_type))
+    weighted_capacity = try(tonumber(item.weighted_capacity), null)
+  }] : []
+  gateway_primary_weight = coalesce(try(local.gateway_overrides[0].weighted_capacity, null), 1)
+
   gateways_provision_address_type_allowed_values = [
     "public",
     "private"
