@@ -78,8 +78,8 @@ variable "gateway_name" {
   default = null
 }
 variable "gateway_instance_type" {
-  // One instance type or a list, so the type is checked by the validations below.
-  type        = any
+  // No type constraint, so one type or a list is accepted. Unlike type = any, Terraform then reads
+  // -var and TF_VAR_ values as plain strings, as it did with type = string. The validations below check the value.
   description = "Instance type for one ASG across selected AZs; null uses c6in.xlarge. Either one type, or a list of up to 40 instance type strings or {instance_type, weighted_capacity} objects in priority order: the ASG launches the first type with available capacity and falls back down the list. weighted_capacity is all-or-none: when set, each is a whole number from 1 to 999, minimum_group_size and maximum_group_size count capacity units instead of instances, and each scaling step adds or removes the first type's weight. Must be omitted or null when create_asg_per_az is true; set each AZ's type in az_instance_types instead."
   default     = null
 
@@ -276,7 +276,8 @@ variable "ip_mode" {
   }
 }
 variable "existing_security_group_id" {
-  type        = any
+  // No type constraint, so one ID or a list is accepted. Unlike type = any, Terraform then reads
+  // -var and TF_VAR_ values as plain strings, as it did with type = string. The validation below checks the value.
   description = "Existing gateway security group ID, or a list of IDs. Empty string (default) or an empty list supplies no existing groups. Supplied groups are attached to the gateways; the original permissive fallback is used only when no existing IDs are supplied."
   default     = ""
   validation {
