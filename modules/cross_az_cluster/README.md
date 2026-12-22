@@ -92,6 +92,31 @@ module "example_module" {
   - terraform apply
   - In Smart Console: reset SIC with the re-deployed member and install policy
 
+## Private East-West deployments
+
+Set `allocate_public_IP = false` to omit the cluster and member EIPs. SSH and portal outputs then use private IPs. Both members keep their private VIPs.
+
+Private mode creates an EC2 interface VPC endpoint in both gateway AZs, with private DNS and HTTPS ingress from the gateway security group. The endpoint carries AWS API calls; workload traffic follows the routes through the active member.
+
+When `private_route_table` is supplied, this module manages its default route and the two private subnet associations. The route table ID must be known during planning. The new-VPC wrapper manages these resources itself.
+
+`ec2_vpc_endpoint_id` returns the created endpoint ID, or null when no endpoint is created.
+
+### EC2 API access from other servers
+
+Only the gateways can reach this endpoint. Other servers in the VPC lose EC2 API access, so use a dedicated VPC.
+
+### Prerequisites
+
+- Enable VPC DNS support and DNS hostnames, and allow gateway HTTPS access to the EC2 endpoint.
+- Private mode creates its own EC2 endpoint. The VPC must have no existing EC2 endpoint with private DNS or associated private hosted zone for `ec2.<region>.amazonaws.com`; existing or shared endpoints cannot be reused.
+
+### Constraints
+
+- Without EIPs: private East-West only; no VPN termination or public inbound traffic.
+- New deployments only.
+- Management, licensing and updates need separate connectivity.
+
 ## Inputs
 
 | Name                                   | Description                                                                                                                                                     | Type         | Allowed Values                                                                                                       |
@@ -137,13 +162,14 @@ output "instance_public_ip" {
   value = module.{module_name}.instance_public_ip
 }
 ```
-| Name               | Description                                                  |
-|--------------------|--------------------------------------------------------------|
-| ami_id             | The ami id of the deployed Security Cross AZ Cluster members |
-| cluster_public_ip  | The public address of the cluster                            |
-| member_a_public_ip | The public address of member A                               |
-| member_b_public_ip | The public address of member B                               |
-| member_a_ssh       | SSH command to member A                                      |
-| member_b_ssh       | SSH command to member B                                      |
-| member_a_url       | URL to the member A portal                                   |
-| member_b_url       | URL to the member B portal                                   |
+| Name | Description |
+|------|-------------|
+| ami_id | AMI ID of the deployed Cross-AZ cluster members. |
+| cluster_public_ip | Cluster public IP list in public mode; empty list when `allocate_public_IP = false`. |
+| member_a_public_ip | Member A public IP list in public mode; empty list when `allocate_public_IP = false`. |
+| member_b_public_ip | Member B public IP list in public mode; empty list when `allocate_public_IP = false`. |
+| member_a_ssh | SSH command using member A's public address, or its private address when `allocate_public_IP = false`. |
+| member_b_ssh | SSH command using member B's public address, or its private address when `allocate_public_IP = false`. |
+| member_a_url | Portal URL using member A's public address, or its private address when `allocate_public_IP = false`. |
+| member_b_url | Portal URL using member B's public address, or its private address when `allocate_public_IP = false`. |
+| ec2_vpc_endpoint_id | Created EC2 interface endpoint ID, or `null` when no endpoint is created. |

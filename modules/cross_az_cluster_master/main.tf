@@ -16,6 +16,8 @@ module "launch_vpc" {
   private_subnets_map = var.private_subnets_map
   subnets_bit_length = var.subnets_bit_length
   product_code = module.amis.product_code
+  enable_dns_hostnames = var.allocate_public_IP ? null : true
+  create_public_subnet_default_igw_route = var.allocate_public_IP
 }
 
 resource "aws_route_table" "private_subnet_rtb" {
@@ -26,6 +28,16 @@ resource "aws_route_table" "private_subnet_rtb" {
     aws-apn-id = "pc:${module.amis.product_code}"
   }
 }
+resource "aws_route" "internal_default_route" {
+  route_table_id = aws_route_table.private_subnet_rtb.id
+  destination_cidr_block = "0.0.0.0/0"
+  network_interface_id = module.launch_cluster_into_vpc.member_a_internal_eni
+
+  lifecycle {
+    ignore_changes = [network_interface_id]
+  }
+}
+
 resource "aws_route_table_association" "private_rtb_to_private_subnets_a" {
   depends_on = [module.launch_vpc, aws_route_table.private_subnet_rtb]
   route_table_id = aws_route_table.private_subnet_rtb.id
@@ -41,10 +53,11 @@ module "launch_cluster_into_vpc" {
   source = "../cross_az_cluster"
 
 
+  allocate_public_IP = var.allocate_public_IP
   vpc_id = module.launch_vpc.vpc_id
   public_subnet_ids = module.launch_vpc.public_subnets_ids_list
   private_subnet_ids = module.launch_vpc.private_subnets_ids_list
-  private_route_table = aws_route_table.private_subnet_rtb.id
+  private_route_table = ""
   security_rules = var.security_rules
   gateway_name = var.gateway_name
   gateway_instance_type = var.gateway_instance_type

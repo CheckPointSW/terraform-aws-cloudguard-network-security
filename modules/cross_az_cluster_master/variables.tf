@@ -190,3 +190,9 @@ variable "custom_ami" {
     error_message = "The custom_ami value must be empty or a valid AMI id (ami-xxxxxxxx)."
   }
 }
+
+variable "allocate_public_IP" {
+  type        = bool
+  description = "Allocate and associate the cluster and member EIPs. Set false for private East-West deployments."
+  default     = true
+}
