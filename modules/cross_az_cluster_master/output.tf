@@ -22,3 +22,6 @@ output "member_a_url" {
 output "member_b_url" {
   value = module.launch_cluster_into_vpc.member_b_url
 }
+output "ec2_vpc_endpoint_id" {
+  value = module.launch_cluster_into_vpc.ec2_vpc_endpoint_id
+}

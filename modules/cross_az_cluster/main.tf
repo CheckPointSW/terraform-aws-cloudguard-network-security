@@ -90,12 +90,12 @@ resource "aws_route" "internal_default_route" {
 }
 
 resource "aws_route_table_association" "private_rtb_a" {
-  count = var.private_route_table == "" ? 0 : 1
+  count = local.internal_route_table_condition
   route_table_id = var.private_route_table
   subnet_id = var.private_subnet_ids[0]
 }
 resource "aws_route_table_association" "private_rtb_b" {
-  count = var.private_route_table == "" ? 0 : 1
+  count = local.internal_route_table_condition
   route_table_id = var.private_route_table
   subnet_id = var.private_subnet_ids[1]
 }
@@ -164,7 +164,8 @@ resource "aws_launch_template" "member_b_launch_template" {
 
 resource "aws_instance" "member-a-instance" {
   depends_on = [
-    aws_launch_template.member_a_launch_template
+    aws_launch_template.member_a_launch_template,
+    aws_vpc_endpoint.ec2
   ]
 
   launch_template {
@@ -177,9 +178,9 @@ resource "aws_instance" "member-a-instance" {
   tags = merge({
     Name = format("%s-Member-A",var.gateway_name),
     x-chkp-member-ips = format("public-ip=%s:external-private-ip=%s:internal-private-ip=%s",
-      aws_eip.member_a_eip.public_ip, aws_network_interface.member_a_external_eni.private_ip,aws_network_interface.member_a_internal_eni.private_ip),
+      (var.allocate_public_IP ? aws_eip.member_a_eip[0].public_ip : ""), aws_network_interface.member_a_external_eni.private_ip,aws_network_interface.member_a_internal_eni.private_ip),
     x-chkp-cluster-ips = format("cluster-ip=%s:secondary-external-private-ip=%s",
-      aws_eip.cluster_eip.public_ip, element(tolist(setsubtract(tolist(aws_network_interface.member_a_external_eni.private_ips), [aws_network_interface.member_a_external_eni.private_ip])), 0))
+      (var.allocate_public_IP ? aws_eip.cluster_eip[0].public_ip : ""), element(tolist(setsubtract(tolist(aws_network_interface.member_a_external_eni.private_ips), [aws_network_interface.member_a_external_eni.private_ip])), 0))
   }, var.instance_tags, {
     aws-apn-id = "pc:${module.amis.product_code}"
   })
@@ -213,19 +214,20 @@ resource "aws_instance" "member-a-instance" {
     GatewayBootstrapScript = local.gateway_bootstrap_script64,
     SICKey = local.gateway_SICkey_base64,
     TokenA = var.memberAToken,
-    MemberAPublicAddress =  aws_eip.member_a_eip.public_ip,
-    PublicAddressCluster = aws_eip.cluster_eip.public_ip,
+    MemberAPublicAddress =  (var.allocate_public_IP ? aws_eip.member_a_eip[0].public_ip : ""),
+    PublicAddressCluster = (var.allocate_public_IP ? aws_eip.cluster_eip[0].public_ip : ""),
     MemberAPrivateAddressSecondary = length(tolist(aws_network_interface.member_a_external_eni.private_ips)) > 1 ? element(tolist(setsubtract(tolist(aws_network_interface.member_a_external_eni.private_ips), [aws_network_interface.member_a_external_eni.private_ip])), 0) : "",//extracting member's secondary ip which represent the cluster ip
     MemberBPrivateAddressCluster = aws_network_interface.member_b_internal_eni.private_ip,
     MemberBPrivateAddressSecondary =  length(tolist(aws_network_interface.member_b_external_eni.private_ips)) > 1 ? element(tolist(setsubtract(tolist(aws_network_interface.member_b_external_eni.private_ips), [aws_network_interface.member_b_external_eni.private_ip])), 0) : "",
-    AllocateAddress = true,
+    AllocateAddress = var.allocate_public_IP,
     OsVersion = local.version_split
   })
 }
 
 resource "aws_instance" "member-b-instance" {
   depends_on = [
-    aws_launch_template.member_b_launch_template
+    aws_launch_template.member_b_launch_template,
+    aws_vpc_endpoint.ec2
   ]
 
   launch_template {
@@ -238,9 +240,9 @@ resource "aws_instance" "member-b-instance" {
   tags = merge({
     Name = format("%s-Member-B",var.gateway_name),
     x-chkp-member-ips = format("public-ip=%s:external-private-ip=%s:internal-private-ip=%s",
-      aws_eip.member_b_eip.public_ip, aws_network_interface.member_b_external_eni.private_ip,aws_network_interface.member_b_internal_eni.private_ip),
+      (var.allocate_public_IP ? aws_eip.member_b_eip[0].public_ip : ""), aws_network_interface.member_b_external_eni.private_ip,aws_network_interface.member_b_internal_eni.private_ip),
     x-chkp-cluster-ips = format("cluster-ip=%s:secondary-external-private-ip=%s",
-      aws_eip.cluster_eip.public_ip, element(tolist(setsubtract(tolist(aws_network_interface.member_b_external_eni.private_ips), [aws_network_interface.member_b_external_eni.private_ip])), 0))
+      (var.allocate_public_IP ? aws_eip.cluster_eip[0].public_ip : ""), element(tolist(setsubtract(tolist(aws_network_interface.member_b_external_eni.private_ips), [aws_network_interface.member_b_external_eni.private_ip])), 0))
   }, var.instance_tags, {
     aws-apn-id = "pc:${module.amis.product_code}"
   })
@@ -273,35 +275,39 @@ resource "aws_instance" "member-b-instance" {
     GatewayBootstrapScript = local.gateway_bootstrap_script64,
     SICKey = local.gateway_SICkey_base64,
     TokenB = var.memberBToken,
-    MemberBPublicAddress =  aws_eip.member_b_eip.public_ip,
-    PublicAddressCluster=aws_eip.cluster_eip.public_ip,
+    MemberBPublicAddress =  (var.allocate_public_IP ? aws_eip.member_b_eip[0].public_ip : ""),
+    PublicAddressCluster=(var.allocate_public_IP ? aws_eip.cluster_eip[0].public_ip : ""),
     MemberBPrivateAddressSecondary =  length(tolist(aws_network_interface.member_b_external_eni.private_ips)) > 1 ? element(tolist(setsubtract(tolist(aws_network_interface.member_b_external_eni.private_ips), [aws_network_interface.member_b_external_eni.private_ip])), 0) : "", //extracting member's secondary ip which represent the member ip
     MemberAPrivateAddressCluster=aws_network_interface.member_a_internal_eni.private_ip,
     MemberAPrivateAddressSecondary = length(tolist(aws_network_interface.member_a_external_eni.private_ips)) > 1 ? element(tolist(setsubtract(tolist(aws_network_interface.member_a_external_eni.private_ips), [aws_network_interface.member_a_external_eni.private_ip])), 0) : "",
-    AllocateAddress = true,
+    AllocateAddress = var.allocate_public_IP,
     OsVersion = local.version_split
   })
 }
 
 resource "aws_eip" "cluster_eip" {
+  count = var.allocate_public_IP ? 1 : 0
   tags = {
     aws-apn-id = "pc:${module.amis.product_code}"
   }
 }
 resource "aws_eip" "member_a_eip" {
+  count = var.allocate_public_IP ? 1 : 0
   tags = {
     aws-apn-id = "pc:${module.amis.product_code}"
   }
 }
 resource "aws_eip" "member_b_eip" {
+  count = var.allocate_public_IP ? 1 : 0
   tags = {
     aws-apn-id = "pc:${module.amis.product_code}"
   }
 }
 
 resource "aws_eip_association" "cluster_address_assoc" {
+  count = var.allocate_public_IP ? 1 : 0
   depends_on = [aws_instance.member-a-instance]
-  allocation_id = aws_eip.cluster_eip.id
+  allocation_id = aws_eip.cluster_eip[0].id
   lifecycle {
     ignore_changes = [
       network_interface_id, private_ip_address
@@ -311,14 +317,16 @@ resource "aws_eip_association" "cluster_address_assoc" {
   private_ip_address =  length(tolist(aws_network_interface.member_a_external_eni.private_ips)) > 1 ? element(tolist(setsubtract(tolist(aws_network_interface.member_a_external_eni.private_ips), [aws_network_interface.member_a_external_eni.private_ip])), 0) : ""//extracting member's secondary ip which represent the cluster ip
 }
 resource "aws_eip_association" "member_a_address_assoc" {
+  count = var.allocate_public_IP ? 1 : 0
   depends_on = [aws_instance.member-a-instance]
-  allocation_id = aws_eip.member_a_eip.id
+  allocation_id = aws_eip.member_a_eip[0].id
   network_interface_id = aws_network_interface.member_a_external_eni.id
   private_ip_address = aws_network_interface.member_a_external_eni.private_ip //primary
 }
 resource "aws_eip_association" "member_b_address_assoc" {
+  count = var.allocate_public_IP ? 1 : 0
   depends_on = [aws_instance.member-b-instance]
-  allocation_id = aws_eip.member_b_eip.id
+  allocation_id = aws_eip.member_b_eip[0].id
   network_interface_id = aws_network_interface.member_b_external_eni.id
   private_ip_address = aws_network_interface.member_b_external_eni.private_ip //primary
 }
