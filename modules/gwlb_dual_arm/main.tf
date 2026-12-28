@@ -70,6 +70,7 @@ module "autoscale_gwlb" {
   allow_upload_download = var.allow_upload_download
   enable_cloudwatch = var.enable_cloudwatch
   gateway_bootstrap_script = var.gateway_bootstrap_script
+  geneve_metadata_timeout = var.geneve_metadata_timeout
   admin_shell = var.admin_shell
   gateways_provision_address_type = var.gateways_provision_address_type
   management_server = var.management_server

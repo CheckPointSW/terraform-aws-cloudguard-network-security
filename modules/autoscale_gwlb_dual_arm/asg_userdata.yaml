@@ -6,6 +6,7 @@ kernel_parameters:
     - sim_geneve_enabled=1
     - sim_geneve_br_dev=eth0
     - sim_geneve_dual_arm_mode=1
+    - sim_geneve_metadata_tmo=${GeneveMetadataTimeout}
   fw:
     - fw_geneve_enabled=1
 runcmd:

@@ -134,6 +134,7 @@ resource "aws_launch_template" "asg_launch_template" {
     PasswordHash = local.gateway_password_hash_base64,
     MaintenanceModePassword = local.maintenance_mode_password_hash_base64,
     BootstrapScript = local.gateway_bootstrap_script64,
+    GeneveMetadataTimeout = coalesce(var.geneve_metadata_timeout, 5),
     IPMode = var.ip_mode == "IPv4" ? "false" : "true",
     TemplateName = local.template_name
   }))

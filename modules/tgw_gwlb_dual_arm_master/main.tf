@@ -71,6 +71,7 @@ module "tgw_gwlb"{
   gateways_provision_address_type = var.gateways_provision_address_type
   enable_cloudwatch = var.enable_cloudwatch
   gateway_bootstrap_script = var.gateway_bootstrap_script
+  geneve_metadata_timeout = var.geneve_metadata_timeout
 
   // --- Check Point CloudGuard IaaS Security Management Server Configuration ---
   management_deploy = var.management_deploy

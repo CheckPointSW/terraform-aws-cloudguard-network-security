@@ -210,3 +210,7 @@ output "instance_public_ip" {
 | gwlb_name           | The name of the deployed Gateway Load Balancer                                        |
 | gwlb_service_name   | The service name for the deployed Gateway Load Balancer                               |
 | gwlb_arn            | The arn for the deployed Gateway Load Balancer                                        |
+
+### GENEVE metadata timeout
+
+Set `geneve_metadata_timeout` to a whole number from `0` to `350` seconds. The default is `5`. Auto Scaling passes the value to each gateway at boot as `sim_geneve_metadata_tmo`.
