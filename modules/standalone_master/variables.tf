@@ -85,7 +85,7 @@ variable "instance_tags" {
 variable "standalone_version" {
   type = string
   description =  "Gateway & Management (Standalone) version and license"
-  default = "R81.20-BYOL"
+  default = "R82.10-BYOL"
 }
 module "validate_standalone_version" {
   source = "../version_license"

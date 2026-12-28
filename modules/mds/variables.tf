@@ -96,7 +96,7 @@ variable "sts_roles" {
 variable "mds_version" {
   type = string
   description = "Multi-Domain Server version and license"
-  default = "R82-BYOL"
+  default = "R82.10-BYOL"
 }
 module "validate_mds_version" {
   source = "../version_license"

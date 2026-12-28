@@ -149,7 +149,7 @@ variable "scale_out_cooldown" {
 variable "gateway_version" {
   type = string
   description =  "The version and license to install on the Security Gateways."
-  default = "R82-BYOL"
+  default = "R82.10-BYOL"
 }
 module "validate_gateway_version" {
   source = "../version_license"
@@ -225,7 +225,7 @@ module "validate_management_instance_type" {
 variable "management_version" {
   type = string
   description =  "The license to install on the Security Management Server"
-  default = "R82-BYOL"
+  default = "R82.10-BYOL"
 }
 module "validate_management_version" {
   source = "../version_license"

@@ -91,7 +91,7 @@ variable "sts_roles" {
 variable "management_version" {
   type = string
   description = "Management version and license"
-  default = "R81.20-BYOL"
+  default = "R82.10-BYOL"
 }
 module "validate_management_version" {
   source = "../version_license"
