@@ -148,7 +148,7 @@ variable "target_groups" {
 variable "gateway_version" {
   type = string
   description =  "Gateway version and license"
-  default = "R81.20-BYOL"
+  default = "R82.10-BYOL"
 }
 module "validate_gateway_version" {
   source = "../version_license"

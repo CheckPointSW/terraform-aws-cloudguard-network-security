@@ -47,7 +47,7 @@ variable "volume_encryption" {
 variable "gateway_version" {
   type = string
   description =  "Gateway version & license"
-  default = "R81.20-BYOL"
+  default = "R82.10-BYOL"
 }
 variable "gateway_instance_type" {
   type = string
