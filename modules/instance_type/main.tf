@@ -1,7 +1,5 @@
 locals {
   gw_types = [
-    "c4.large",
-    "c4.xlarge",
     "c5.large",
     "c5.xlarge",
     "c5.2xlarge",
@@ -251,6 +249,13 @@ locals {
     "m8i.96xlarge",
     "m8i.metal-48xl",
     "m8i.metal-96xl",
+    "m8i-flex.large",
+    "m8i-flex.xlarge",
+    "m8i-flex.2xlarge",
+    "m8i-flex.4xlarge",
+    "m8i-flex.8xlarge",
+    "m8i-flex.12xlarge",
+    "m8i-flex.16xlarge",
     "r8i.large",
     "r8i.xlarge",
     "r8i.2xlarge",
@@ -283,8 +288,6 @@ locals {
     "r8a.48xlarge"
   ]
   mgmt_types = [
-    "c4.large",
-    "c4.xlarge",
     "c5.large",
     "c5.xlarge",
     "c5.2xlarge",
