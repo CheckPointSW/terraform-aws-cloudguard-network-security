@@ -184,6 +184,17 @@ variable "enable_cloudwatch" {
   default = false
 }
 
+variable "geneve_metadata_timeout" {
+  description = "GENEVE metadata timeout in seconds. Applied at gateway boot."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = contains(range(351), coalesce(var.geneve_metadata_timeout, 5))
+    error_message = "The GENEVE metadata timeout must be a whole number from 0 to 350 seconds."
+  }
+}
+
 variable "gateway_bootstrap_script" {
   type = string
   description = "(Optional) An optional script with semicolon (;) separated commands to run on the initial boot"

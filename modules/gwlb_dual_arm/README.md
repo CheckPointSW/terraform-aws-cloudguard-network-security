@@ -183,3 +183,6 @@ output "instance_public_ip" {
 | gwlb_arn            | The arn for the deployed Gateway Load Balancer                                        |
 | ip_mode             | The IP mode of AWS resources.                                                         |
 
+### GENEVE metadata timeout
+
+Set `geneve_metadata_timeout` to a whole number from `0` to `350` seconds. The default is `5`. Auto Scaling passes the value to each gateway at boot as `sim_geneve_metadata_tmo`.

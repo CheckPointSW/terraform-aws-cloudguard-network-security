@@ -150,3 +150,7 @@ output "instance_public_ip" {
 | autoscale_launch_template_id                   | The id of the Launch Template                                     |
 | autoscale_autoscale_security_group_id          | The deployed AutoScaling Group's security group id                |
 | autoscale_iam_role_name                        | The deployed AutoScaling Group's IAM role name (if created)       |
+
+### GENEVE metadata timeout
+
+Set `geneve_metadata_timeout` to a whole number from `0` to `350` seconds. The default is `5`. Auto Scaling passes the value to each gateway at boot as `sim_geneve_metadata_tmo`.
